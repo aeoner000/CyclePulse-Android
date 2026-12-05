@@ -1,0 +1,6 @@
+{
+  "name": "CyclePulse — Android 循環計時器架構與模擬工作室",
+  "description": "專為 Android 打造的 Kotlin + Jetpack Compose 循環計時器完整系統架構、背景精準計時服務程式碼與實機互動模擬器。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
