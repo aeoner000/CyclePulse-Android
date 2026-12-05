@@ -224,15 +224,16 @@ jobs:
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.10.2
+          gradle-version: '8.10.2'
 
       - name: Restore optional fixed debug keystore (for seamless overwrite updates)
-        if: \${{ secrets.DEBUG_KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_B64: \${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          mkdir -p ~/.android
-          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          fi
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
