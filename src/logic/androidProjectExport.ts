@@ -232,20 +232,20 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             mkdir -p ~/.android
-            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            printf '%s' "$KEYSTORE_B64" | tr -d '\\r\\n' | base64 -d > ~/.android/debug.keystore
           fi
 
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon
 
       - name: Rename APK for easy phone download
-        run: cp app/build/outputs/apk/debug/app-debug.apk CyclePulse-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk CyclePulse.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CyclePulse-debug-apk
-          path: CyclePulse-debug.apk
+          name: CyclePulse-apk
+          path: CyclePulse.apk
           retention-days: 30
 
       - name: Publish latest APK to GitHub Releases
@@ -255,9 +255,72 @@ jobs:
           name: CyclePulse 最新版 APK
           body: |
             由 GitHub Actions 自動建置的最新 Android APK。
-            手機直接點擊下方 \`CyclePulse-debug.apk\` 即可下載安裝。
-          files: CyclePulse-debug.apk
+            手機直接點擊下方 \`CyclePulse.apk\` 即可下載安裝。
+          files: CyclePulse.apk
           make_latest: true
+
+      - name: Upload APK to Google Drive
+        env:
+          GDRIVE_FOLDER_ID: \${{ secrets.GDRIVE_FOLDER_ID }}
+          GDRIVE_SA_JSON: \${{ secrets.GDRIVE_SA_JSON }}
+        run: |
+          if [ -z "$GDRIVE_FOLDER_ID" ] || [ -z "$GDRIVE_SA_JSON" ]; then
+            echo "Skipping Google Drive upload (GDRIVE_FOLDER_ID or GDRIVE_SA_JSON not set)."
+            exit 0
+          fi
+          python3 -m pip install --quiet google-api-python-client google-auth
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          folder_id = os.environ["GDRIVE_FOLDER_ID"].strip()
+          raw_sa = os.environ["GDRIVE_SA_JSON"].strip()
+          sa_info = json.loads(raw_sa) if raw_sa.startswith("{") else json.loads(base64.b64decode(raw_sa).decode("utf-8"))
+
+          creds = service_account.Credentials.from_service_account_info(
+              sa_info,
+              scopes=["https://www.googleapis.com/auth/drive"],
+          )
+          drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+
+          apk_name = "CyclePulse.apk"
+          media = MediaFileUpload(
+              apk_name,
+              mimetype="application/vnd.android.package-archive",
+              resumable=True,
+          )
+
+          escaped_name = apk_name.replace("'", "\\\\'")
+          query = f"name = '{escaped_name}' and '{folder_id}' in parents and trashed = false"
+          existing = drive.files().list(
+              q=query,
+              fields="files(id, name, webViewLink)",
+              supportsAllDrives=True,
+              includeItemsFromAllDrives=True,
+          ).execute().get("files", [])
+
+          if existing:
+              file_id = existing[0]["id"]
+              updated = drive.files().update(
+                  fileId=file_id,
+                  media_body=media,
+                  fields="id, name, webViewLink",
+                  supportsAllDrives=True,
+              ).execute()
+              print(f"Updated existing APK on Google Drive: {updated.get('name')} ({updated.get('id')})")
+          else:
+              created = drive.files().create(
+                  body={"name": apk_name, "parents": [folder_id]},
+                  media_body=media,
+                  fields="id, name, webViewLink",
+                  supportsAllDrives=True,
+              ).execute()
+              print(f"Uploaded new APK to Google Drive: {created.get('name')} ({created.get('id')})")
+          PY
 `;
 
 const README_MD = `# CyclePulse — Android 循環計時器 (Kotlin + Jetpack Compose)
@@ -265,7 +328,7 @@ const README_MD = `# CyclePulse — Android 循環計時器 (Kotlin + Jetpack Co
 ## 方式一：GitHub Actions 雲端自動打包 APK（免開 Android Studio）
 1. 在 GitHub 建立一個新倉庫（Repository），將本資料夾所有檔案（含隱藏資料夾 \`.github/workflows/build-apk.yml\`）上傳並推送至 \`main\` 分支。
 2. 推送後會自動觸發 **Actions > Build Android APK**（約 2–3 分鐘）。
-3. 建置完成後，直接打開倉庫右側的 **Releases > CyclePulse 最新版 APK**，手機點選 \`CyclePulse-debug.apk\` 即可直接下載安裝。
+3. 建置完成後，直接打開倉庫右側的 **Releases > CyclePulse 最新版 APK**，手機點選 \`CyclePulse.apk\` 即可直接下載安裝。
 4. **後續更新**：每次把新程式碼推上同一個倉庫的 \`main\` 分支，就會自動重編並覆蓋更新 Releases 裡的 APK。（若尚未在 Repo Secrets 設定 \`DEBUG_KEYSTORE_BASE64\` 固定簽章，重裝前先移除手機舊版即可；設定後可直接覆蓋升級保留預設集。）
 
 ## 方式二：使用本機 Android Studio 編譯 app-debug.apk

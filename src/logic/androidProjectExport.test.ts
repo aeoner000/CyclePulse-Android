@@ -95,8 +95,10 @@ test('exported Android project includes standard root Gradle files, omits custom
   const workflow = String(byPath.get('.github/workflows/build-apk.yml') ?? '');
   assert.ok(workflow.includes("gradle-version: '8.10.2'"), 'workflow must pin Gradle 8.10.2');
   assert.ok(workflow.includes('gradle :app:assembleDebug'), 'workflow must run assembleDebug');
-  assert.ok(workflow.includes('CyclePulse-debug.apk'), 'workflow must publish CyclePulse-debug.apk');
+  assert.ok(workflow.includes('CyclePulse.apk'), 'workflow must publish CyclePulse.apk');
   assert.ok(workflow.includes('${{ secrets.DEBUG_KEYSTORE_BASE64 }}'), 'workflow env secret must render cleanly');
+  assert.ok(workflow.includes('${{ secrets.GDRIVE_FOLDER_ID }}'), 'workflow missing GDRIVE_FOLDER_ID');
+  assert.ok(workflow.includes('${{ secrets.GDRIVE_SA_JSON }}'), 'workflow missing GDRIVE_SA_JSON');
   assert.equal(/if:\s*.*secrets\./.test(workflow), false, 'GitHub Actions forbids secrets in step if expressions');
   assert.equal(workflow.includes('\\$'), false, 'workflow must not contain stray backslash-dollar');
 

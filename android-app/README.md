@@ -3,7 +3,7 @@
 ## 方式一：GitHub Actions 雲端自動打包 APK（免開 Android Studio）
 1. 在 GitHub 建立一個新倉庫（Repository），將本資料夾所有檔案（含隱藏資料夾 `.github/workflows/build-apk.yml`）上傳並推送至 `main` 分支。
 2. 推送後會自動觸發 **Actions > Build Android APK**（約 2–3 分鐘）。
-3. 建置完成後，直接打開倉庫右側的 **Releases > CyclePulse 最新版 APK**，手機點選 `CyclePulse-debug.apk` 即可直接下載安裝。
+3. 建置完成後，直接打開倉庫右側的 **Releases > CyclePulse 最新版 APK**，手機點選 `CyclePulse.apk` 即可直接下載安裝。
 4. **後續更新**：每次把新程式碼推上同一個倉庫的 `main` 分支，就會自動重編並覆蓋更新 Releases 裡的 APK。（若尚未在 Repo Secrets 設定 `DEBUG_KEYSTORE_BASE64` 固定簽章，重裝前先移除手機舊版即可；設定後可直接覆蓋升級保留預設集。）
 
 ## 方式二：使用本機 Android Studio 編譯 app-debug.apk
