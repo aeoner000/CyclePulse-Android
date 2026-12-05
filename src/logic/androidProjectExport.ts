@@ -273,19 +273,39 @@ jobs:
           import base64
           import json
           import os
+          import re
+          import sys
           from google.oauth2 import service_account
           from googleapiclient.discovery import build
+          from googleapiclient.errors import HttpError
           from googleapiclient.http import MediaFileUpload
 
-          folder_id = os.environ["GDRIVE_FOLDER_ID"].strip()
+          raw_folder = os.environ["GDRIVE_FOLDER_ID"].strip()
+          match = re.search(r"/folders/([a-zA-Z0-9_-]+)", raw_folder)
+          folder_id = match.group(1) if match else raw_folder.split("?")[0].strip("/")
+
           raw_sa = os.environ["GDRIVE_SA_JSON"].strip()
           sa_info = json.loads(raw_sa) if raw_sa.startswith("{") else json.loads(base64.b64decode(raw_sa).decode("utf-8"))
+          sa_email = sa_info.get("client_email", "(unknown)")
 
           creds = service_account.Credentials.from_service_account_info(
               sa_info,
               scopes=["https://www.googleapis.com/auth/drive"],
           )
           drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+
+          try:
+              folder = drive.files().get(
+                  fileId=folder_id,
+                  fields="id, name",
+                  supportsAllDrives=True,
+              ).execute()
+              print(f"Verified target Drive folder: {folder.get('name')}")
+          except HttpError as e:
+              print(f"ERROR: Cannot access GDRIVE_FOLDER_ID (HTTP {e.resp.status}).")
+              print(f"1. Please verify GDRIVE_FOLDER_ID is the folder ID from https://drive.google.com/drive/folders/<ID>")
+              print(f"2. Please share that Google Drive folder with this Service Account email as Editor: {sa_email}")
+              sys.exit(1)
 
           apk_name = "CyclePulse.apk"
           media = MediaFileUpload(
@@ -303,23 +323,29 @@ jobs:
               includeItemsFromAllDrives=True,
           ).execute().get("files", [])
 
-          if existing:
-              file_id = existing[0]["id"]
-              updated = drive.files().update(
-                  fileId=file_id,
-                  media_body=media,
-                  fields="id, name, webViewLink",
-                  supportsAllDrives=True,
-              ).execute()
-              print(f"Updated existing APK on Google Drive: {updated.get('name')} ({updated.get('id')})")
-          else:
-              created = drive.files().create(
-                  body={"name": apk_name, "parents": [folder_id]},
-                  media_body=media,
-                  fields="id, name, webViewLink",
-                  supportsAllDrives=True,
-              ).execute()
-              print(f"Uploaded new APK to Google Drive: {created.get('name')} ({created.get('id')})")
+          try:
+              if existing:
+                  file_id = existing[0]["id"]
+                  updated = drive.files().update(
+                      fileId=file_id,
+                      media_body=media,
+                      fields="id, name, webViewLink",
+                      supportsAllDrives=True,
+                  ).execute()
+                  print(f"Updated existing APK on Google Drive: {updated.get('name')} ({updated.get('id')})")
+              else:
+                  created = drive.files().create(
+                      body={"name": apk_name, "parents": [folder_id]},
+                      media_body=media,
+                      fields="id, name, webViewLink",
+                      supportsAllDrives=True,
+                  ).execute()
+                  print(f"Uploaded new APK to Google Drive: {created.get('name')} ({created.get('id')})")
+          except HttpError as e:
+              if "storageQuotaExceeded" in str(e):
+                  print("ERROR: Personal Google Drive blocks Service Accounts from creating brand-new files (0GB quota).")
+                  print("FIX: Manually upload a placeholder file named 'CyclePulse.apk' into that Drive folder once; future runs will overwrite/update it cleanly!")
+              raise
           PY
 `;
 
