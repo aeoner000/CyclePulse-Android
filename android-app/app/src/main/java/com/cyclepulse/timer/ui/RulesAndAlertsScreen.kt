@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,28 +64,16 @@ fun RulesAndAlertsScreen(
                 Text("01. 工作與休息時長", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 DurationStepperRow(
                     title = "工作時長（${formatSec(preset.workDurationSec)}）",
-                    minutes = preset.workDurationSec / 60,
-                    seconds = preset.workDurationSec % 60,
-                    onMinutesChange = { m ->
-                        val total = (m * 60 + (preset.workDurationSec % 60)).coerceAtLeast(3)
-                        viewModel.updateActivePreset(preset.copy(workDurationSec = total))
-                    },
-                    onSecondsChange = { s ->
-                        val total = ((preset.workDurationSec / 60) * 60 + s).coerceAtLeast(3)
+                    totalSeconds = preset.workDurationSec,
+                    onTotalSecondsChange = { total ->
                         viewModel.updateActivePreset(preset.copy(workDurationSec = total))
                     }
                 )
                 HorizontalDivider()
                 DurationStepperRow(
                     title = "休息時長（${formatSec(preset.restDurationSec)}）",
-                    minutes = preset.restDurationSec / 60,
-                    seconds = preset.restDurationSec % 60,
-                    onMinutesChange = { m ->
-                        val total = (m * 60 + (preset.restDurationSec % 60)).coerceAtLeast(3)
-                        viewModel.updateActivePreset(preset.copy(restDurationSec = total))
-                    },
-                    onSecondsChange = { s ->
-                        val total = ((preset.restDurationSec / 60) * 60 + s).coerceAtLeast(3)
+                    totalSeconds = preset.restDurationSec,
+                    onTotalSecondsChange = { total ->
                         viewModel.updateActivePreset(preset.copy(restDurationSec = total))
                     }
                 )
@@ -140,27 +132,62 @@ fun RulesAndAlertsScreen(
 
                 if (preset.cycleLimitMode == CycleLimitMode.TIME_WINDOW) {
                     val w = preset.activeTimeWindow
-                    IntStepperRow(
-                        label = "開始時間（時）",
-                        value = w.startHour,
-                        min = 0,
-                        max = 23,
-                        unit = "時",
-                        onChange = {
+                    val startHalf = (w.startHour * 2 + if (w.startMinute >= 30) 1 else 0).coerceIn(0, 47)
+                    val endHalf = (w.endHour * 2 + if (w.endMinute >= 30) 1 else 0).coerceIn(0, 47)
+
+                    CompactStepperRow(
+                        label = "開始時間",
+                        valueText = "%02d:%02d".format(startHalf / 2, (startHalf % 2) * 30),
+                        canDecrement = startHalf > 0,
+                        canIncrement = startHalf < 47,
+                        onDecrement = {
+                            val next = (startHalf - 1).coerceAtLeast(0)
                             viewModel.updateActivePreset(
-                                preset.copy(activeTimeWindow = w.copy(startHour = it))
+                                preset.copy(
+                                    activeTimeWindow = w.copy(
+                                        startHour = next / 2,
+                                        startMinute = (next % 2) * 30
+                                    )
+                                )
+                            )
+                        },
+                        onIncrement = {
+                            val next = (startHalf + 1).coerceAtMost(47)
+                            viewModel.updateActivePreset(
+                                preset.copy(
+                                    activeTimeWindow = w.copy(
+                                        startHour = next / 2,
+                                        startMinute = (next % 2) * 30
+                                    )
+                                )
                             )
                         }
                     )
-                    IntStepperRow(
-                        label = "結束時間（時）",
-                        value = w.endHour,
-                        min = 0,
-                        max = 23,
-                        unit = "時",
-                        onChange = {
+                    CompactStepperRow(
+                        label = "結束時間",
+                        valueText = "%02d:%02d".format(endHalf / 2, (endHalf % 2) * 30),
+                        canDecrement = endHalf > 0,
+                        canIncrement = endHalf < 47,
+                        onDecrement = {
+                            val next = (endHalf - 1).coerceAtLeast(0)
                             viewModel.updateActivePreset(
-                                preset.copy(activeTimeWindow = w.copy(endHour = it))
+                                preset.copy(
+                                    activeTimeWindow = w.copy(
+                                        endHour = next / 2,
+                                        endMinute = (next % 2) * 30
+                                    )
+                                )
+                            )
+                        },
+                        onIncrement = {
+                            val next = (endHalf + 1).coerceAtMost(47)
+                            viewModel.updateActivePreset(
+                                preset.copy(
+                                    activeTimeWindow = w.copy(
+                                        endHour = next / 2,
+                                        endMinute = (next % 2) * 30
+                                    )
+                                )
                             )
                         }
                     )
@@ -356,28 +383,44 @@ private fun TransitionModeRow(
 @Composable
 internal fun DurationStepperRow(
     title: String,
-    minutes: Int,
-    seconds: Int,
-    onMinutesChange: (Int) -> Unit,
-    onSecondsChange: (Int) -> Unit
+    totalSeconds: Int,
+    onTotalSecondsChange: (Int) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val safeTotal = totalSeconds.coerceIn(3, 24 * 3600)
+    val halfHours = safeTotal / 1800
+    val remMinutes = (safeTotal % 1800) / 60
+    val remSeconds = safeTotal % 60
+    val halfHourText = if (halfHours % 2 == 0) {
+        "${halfHours / 2} 小時"
+    } else {
+        "${halfHours / 2}.5 小時"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        IntStepperRow(
-            label = "分鐘",
-            value = minutes,
-            min = 0,
-            max = 180,
-            unit = "分",
-            onChange = onMinutesChange
+        CompactStepperRow(
+            label = "小時（0.5h）",
+            valueText = halfHourText,
+            canDecrement = halfHours > 0,
+            canIncrement = safeTotal + 1800 <= 24 * 3600,
+            onDecrement = { onTotalSecondsChange((safeTotal - 1800).coerceAtLeast(3)) },
+            onIncrement = { onTotalSecondsChange((safeTotal + 1800).coerceAtMost(24 * 3600)) }
         )
-        IntStepperRow(
+        CompactStepperRow(
+            label = "分鐘",
+            valueText = "$remMinutes 分",
+            canDecrement = safeTotal > 3,
+            canIncrement = safeTotal + 60 <= 24 * 3600,
+            onDecrement = { onTotalSecondsChange((safeTotal - 60).coerceAtLeast(3)) },
+            onIncrement = { onTotalSecondsChange((safeTotal + 60).coerceAtMost(24 * 3600)) }
+        )
+        CompactStepperRow(
             label = "秒數",
-            value = seconds,
-            min = 0,
-            max = 59,
-            unit = "秒",
-            onChange = onSecondsChange
+            valueText = "$remSeconds 秒",
+            canDecrement = safeTotal > 3,
+            canIncrement = safeTotal + 1 <= 24 * 3600,
+            onDecrement = { onTotalSecondsChange((safeTotal - 1).coerceAtLeast(3)) },
+            onIncrement = { onTotalSecondsChange((safeTotal + 1).coerceAtMost(24 * 3600)) }
         )
     }
 }
@@ -391,46 +434,75 @@ internal fun IntStepperRow(
     unit: String,
     onChange: (Int) -> Unit
 ) {
+    CompactStepperRow(
+        label = label,
+        valueText = "$value $unit",
+        canDecrement = value > min,
+        canIncrement = value < max,
+        onDecrement = { onChange((value - 1).coerceAtLeast(min)) },
+        onIncrement = { onChange((value + 1).coerceAtMost(max)) }
+    )
+}
+
+@Composable
+internal fun CompactStepperRow(
+    label: String,
+    valueText: String,
+    canDecrement: Boolean,
+    canIncrement: Boolean,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.sp, color = Color(0xFF475569))
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            color = Color(0xFF475569),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
-                onClick = { onChange((value - 5).coerceAtLeast(min)) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.height(34.dp)
-            ) { Text("-5", fontSize = 12.sp) }
-
-            OutlinedButton(
-                onClick = { onChange((value - 1).coerceAtLeast(min)) },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.height(34.dp)
-            ) { Text("-1", fontSize = 12.sp) }
+            OutlinedIconButton(
+                onClick = onDecrement,
+                enabled = canDecrement,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Remove,
+                    contentDescription = "減少 $label",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
 
             Text(
-                text = "$value $unit",
+                text = valueText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                modifier = Modifier.widthIn(min = 48.dp)
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = 78.dp)
             )
 
-            OutlinedButton(
-                onClick = { onChange((value + 1).coerceAtMost(max)) },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.height(34.dp)
-            ) { Text("+1", fontSize = 12.sp) }
-
-            OutlinedButton(
-                onClick = { onChange((value + 5).coerceAtMost(max)) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.height(34.dp)
-            ) { Text("+5", fontSize = 12.sp) }
+            OutlinedIconButton(
+                onClick = onIncrement,
+                enabled = canIncrement,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = "增加 $label",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

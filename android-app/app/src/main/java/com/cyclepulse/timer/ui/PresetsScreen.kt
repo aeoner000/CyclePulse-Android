@@ -163,10 +163,8 @@ private fun PresetEditorDialog(
     onSave: (TimerPreset) -> Unit
 ) {
     var name by remember(initial) { mutableStateOf(initial.name) }
-    var workMin by remember(initial) { mutableIntStateOf(initial.workDurationSec / 60) }
-    var workSec by remember(initial) { mutableIntStateOf(initial.workDurationSec % 60) }
-    var restMin by remember(initial) { mutableIntStateOf(initial.restDurationSec / 60) }
-    var restSec by remember(initial) { mutableIntStateOf(initial.restDurationSec % 60) }
+    var workDurationSec by remember(initial) { mutableIntStateOf(initial.workDurationSec) }
+    var restDurationSec by remember(initial) { mutableIntStateOf(initial.restDurationSec) }
     var cycleMode by remember(initial) { mutableStateOf(initial.cycleLimitMode) }
     var maxCycles by remember(initial) { mutableIntStateOf(initial.maxCycles) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -188,19 +186,15 @@ private fun PresetEditorDialog(
                 )
 
                 DurationStepperRow(
-                    title = "工作時長",
-                    minutes = workMin,
-                    seconds = workSec,
-                    onMinutesChange = { workMin = it },
-                    onSecondsChange = { workSec = it }
+                    title = "工作時長（${formatSec(workDurationSec)}）",
+                    totalSeconds = workDurationSec,
+                    onTotalSecondsChange = { workDurationSec = it }
                 )
 
                 DurationStepperRow(
-                    title = "休息時長",
-                    minutes = restMin,
-                    seconds = restSec,
-                    onMinutesChange = { restMin = it },
-                    onSecondsChange = { restSec = it }
+                    title = "休息時長（${formatSec(restDurationSec)}）",
+                    totalSeconds = restDurationSec,
+                    onTotalSecondsChange = { restDurationSec = it }
                 )
 
                 Text("循環模式", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -224,7 +218,7 @@ private fun PresetEditorDialog(
 
                 if (cycleMode == CycleLimitMode.FIXED_COUNT) {
                     IntStepperRow(
-                        label = "循環次數上限",
+                        label = "循環上限",
                         value = maxCycles,
                         min = 1,
                         max = 99,
@@ -242,17 +236,15 @@ private fun PresetEditorDialog(
             Button(
                 onClick = {
                     val trimmed = name.trim()
-                    val totalWork = workMin * 60 + workSec
-                    val totalRest = restMin * 60 + restSec
                     when {
                         trimmed.isEmpty() -> errorMsg = "請輸入預設集名稱"
-                        totalWork < 3 -> errorMsg = "工作時長至少須 3 秒"
-                        totalRest < 3 -> errorMsg = "休息時長至少須 3 秒"
+                        workDurationSec < 3 -> errorMsg = "工作時長至少須 3 秒"
+                        restDurationSec < 3 -> errorMsg = "休息時長至少須 3 秒"
                         else -> onSave(
                             initial.copy(
                                 name = trimmed,
-                                workDurationSec = totalWork,
-                                restDurationSec = totalRest,
+                                workDurationSec = workDurationSec,
+                                restDurationSec = restDurationSec,
                                 cycleLimitMode = cycleMode,
                                 maxCycles = maxCycles
                             )

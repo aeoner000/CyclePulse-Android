@@ -94,24 +94,6 @@ export function SimulatorWorkspace({
     }
   };
 
-  const updateDuration = (
-    phase: 'WORK' | 'REST',
-    minutes: number,
-    seconds: number
-  ) => {
-    const safeTotal = Math.max(3, Math.max(0, minutes) * 60 + Math.max(0, seconds));
-    if (phase === 'WORK') {
-      onUpdateActivePreset({ ...activePreset, workDurationSec: safeTotal });
-    } else {
-      onUpdateActivePreset({ ...activePreset, restDurationSec: safeTotal });
-    }
-  };
-
-  const workMin = Math.floor(activePreset.workDurationSec / 60);
-  const workSec = activePreset.workDurationSec % 60;
-  const restMin = Math.floor(activePreset.restDurationSec / 60);
-  const restSec = activePreset.restDurationSec % 60;
-
   return (
     <section
       aria-label="Android 循環計時器實機互動模擬器"
@@ -248,65 +230,108 @@ export function SimulatorWorkspace({
                   </p>
 
                   <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div className="space-y-2">
-                      <span className="text-xs font-semibold text-blue-700">
-                        工作階段時長（目前 {formatDuration(activePreset.workDurationSec)}）
-                      </span>
-                      <div className="grid grid-cols-2 gap-3">
-                        <label className="text-xs text-slate-600">
-                          分鐘
-                          <input
-                            type="number"
-                            min={0}
-                            max={180}
-                            value={workMin}
-                            onChange={(e) => updateDuration('WORK', Number(e.target.value), workSec)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
-                          />
-                        </label>
-                        <label className="text-xs text-slate-600">
-                          秒數
-                          <input
-                            type="number"
-                            min={0}
-                            max={59}
-                            value={workSec}
-                            onChange={(e) => updateDuration('WORK', workMin, Number(e.target.value))}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
-                          />
-                        </label>
-                      </div>
-                    </div>
+                    {(
+                      [
+                        {
+                          phase: 'WORK' as const,
+                          label: '工作階段時長',
+                          colorClass: 'text-blue-700',
+                          totalSec: activePreset.workDurationSec,
+                        },
+                        {
+                          phase: 'REST' as const,
+                          label: '休息階段時長',
+                          colorClass: 'text-emerald-700',
+                          totalSec: activePreset.restDurationSec,
+                        },
+                      ] as const
+                    ).map(({ phase, label, colorClass, totalSec }) => {
+                      const safeTotal = Math.max(3, Math.min(24 * 3600, totalSec));
+                      const halfHours = Math.floor(safeTotal / 1800);
+                      const remMin = Math.floor((safeTotal % 1800) / 60);
+                      const remSec = safeTotal % 60;
+                      const halfHourLabel =
+                        halfHours % 2 === 0
+                          ? `${halfHours / 2} 小時`
+                          : `${Math.floor(halfHours / 2)}.5 小時`;
 
-                    <div className="space-y-2">
-                      <span className="text-xs font-semibold text-emerald-700">
-                        休息階段時長（目前 {formatDuration(activePreset.restDurationSec)}）
-                      </span>
-                      <div className="grid grid-cols-2 gap-3">
-                        <label className="text-xs text-slate-600">
-                          分鐘
-                          <input
-                            type="number"
-                            min={0}
-                            max={120}
-                            value={restMin}
-                            onChange={(e) => updateDuration('REST', Number(e.target.value), restSec)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none"
-                          />
-                        </label>
-                        <label className="text-xs text-slate-600">
-                          秒數
-                          <input
-                            type="number"
-                            min={0}
-                            max={59}
-                            value={restSec}
-                            onChange={(e) => updateDuration('REST', restMin, Number(e.target.value))}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none"
-                          />
-                        </label>
-                      </div>
-                    </div>
+                      const setTotal = (nextSec: number) => {
+                        const clamped = Math.max(3, Math.min(24 * 3600, nextSec));
+                        if (phase === 'WORK') {
+                          onUpdateActivePreset({ ...activePreset, workDurationSec: clamped });
+                        } else {
+                          onUpdateActivePreset({ ...activePreset, restDurationSec: clamped });
+                        }
+                      };
+
+                      const rows = [
+                        {
+                          rowLabel: '小時（0.5h）',
+                          valueText: halfHourLabel,
+                          canDec: halfHours > 0,
+                          canInc: safeTotal + 1800 <= 24 * 3600,
+                          onDec: () => setTotal(safeTotal - 1800),
+                          onInc: () => setTotal(safeTotal + 1800),
+                        },
+                        {
+                          rowLabel: '分鐘',
+                          valueText: `${remMin} 分`,
+                          canDec: safeTotal > 3,
+                          canInc: safeTotal + 60 <= 24 * 3600,
+                          onDec: () => setTotal(safeTotal - 60),
+                          onInc: () => setTotal(safeTotal + 60),
+                        },
+                        {
+                          rowLabel: '秒數',
+                          valueText: `${remSec} 秒`,
+                          canDec: safeTotal > 3,
+                          canInc: safeTotal + 1 <= 24 * 3600,
+                          onDec: () => setTotal(safeTotal - 1),
+                          onInc: () => setTotal(safeTotal + 1),
+                        },
+                      ];
+
+                      return (
+                        <div key={phase} className="space-y-2.5 rounded-xl border border-slate-200 p-3.5">
+                          <span className={`block text-xs font-semibold ${colorClass}`}>
+                            {label}（目前 {formatDuration(safeTotal)}）
+                          </span>
+                          <div className="space-y-2">
+                            {rows.map((r) => (
+                              <div
+                                key={r.rowLabel}
+                                className="flex items-center justify-between gap-2"
+                              >
+                                <span className="text-xs text-slate-600 truncate">{r.rowLabel}</span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={!r.canDec}
+                                    onClick={r.onDec}
+                                    aria-label={`減少${label}${r.rowLabel}`}
+                                    className="w-8 h-8 rounded-full border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-base font-semibold flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                  >
+                                    −
+                                  </button>
+                                  <span className="min-w-[74px] text-center text-sm font-mono font-bold tabular-nums text-slate-900 whitespace-nowrap">
+                                    {r.valueText}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={!r.canInc}
+                                    onClick={r.onInc}
+                                    aria-label={`增加${label}${r.rowLabel}`}
+                                    className="w-8 h-8 rounded-full border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 text-base font-semibold flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 

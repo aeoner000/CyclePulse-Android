@@ -89,6 +89,9 @@ test('exported Android project includes standard root Gradle files, omits custom
   assert.ok(fgs.includes('START_NOT_STICKY'), 'TimerForegroundService should return START_NOT_STICKY');
   const rulesScreen = String(byPath.get('app/src/main/java/com/cyclepulse/timer/ui/RulesAndAlertsScreen.kt') ?? '');
   assert.ok(rulesScreen.includes('showOngoingNotification'), 'RulesAndAlertsScreen missing background notification toggle');
+  assert.ok(rulesScreen.includes('CompactStepperRow') && rulesScreen.includes('OutlinedIconButton'), 'RulesAndAlertsScreen must use compact minus/value/plus stepper');
+  assert.ok(rulesScreen.includes('1800') && rulesScreen.includes('.5 小時'), 'RulesAndAlertsScreen must support 0.5-hour precision');
+  assert.equal(rulesScreen.includes('"-5"') || rulesScreen.includes('"+5"'), false, 'RulesAndAlertsScreen must not have clipped -5/+5 buttons');
 
   // Verify GitHub Actions cloud APK build + Release workflow
   assert.ok(paths.has('.github/workflows/build-apk.yml'), 'missing GitHub Actions workflow');
